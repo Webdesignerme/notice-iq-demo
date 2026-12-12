@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="styles.css" />
     <script type="module" src="app.js"></script>
   </head>
-  <body>
+  <body data-portal="student">
     <main id="auth-view" class="auth-view">
       <section class="auth-aside">
         <a class="brand brand-light" href="#" aria-label="Notice IQ home">
@@ -47,15 +47,11 @@
           <p class="auth-switch"><span id="auth-switch-copy">New to Notice IQ?</span> <button id="auth-switch" class="text-button" type="button">Create an account</button></p>
           <p id="auth-error" class="form-error" role="alert"></p>
           <div id="config-notice" class="config-notice hidden">
-            <strong>Demo mode</strong>
-            <p>Explore the complete interface without Firebase setup.</p>
-            <div class="demo-actions">
-              <button class="button demo-button" type="button" data-demo-role="student">Open as student</button>
-              <button class="button demo-button" type="button" data-demo-role="admin">Open as admin</button>
-            </div>
+            <strong>Firebase setup required</strong>
+            <p>Add your Firebase web app configuration in <code>firebase-config.js</code> to enable account sign-in.</p>
           </div>
         </div>
-        <span class="auth-footer">Made for the people who make campus happen.</span>
+        <footer class="auth-footer"><span>Made for the people who make campus happen.</span><a class="admin-portal-link" href="admin.html">Admin portal</a></footer>
       </section>
     </main>
 
@@ -103,7 +99,7 @@
             <div id="empty-state" class="empty-state hidden"><span class="empty-icon">⌕</span><h3>No notices found</h3><p>Try changing your search or filters.</p><button id="empty-clear" class="text-button" type="button">Clear all filters</button></div>
             <div id="loading-state" class="loading-state"><span class="loader"></span> Loading campus notices...</div>
           </section>
-          <footer class="page-footer"><span>© <span id="copyright-year"></span> Notice IQ</span><span>Keeping campus in the loop <span class="footer-heart">♥</span></span></footer>
+          <footer class="page-footer"><span>© <span id="copyright-year"></span> Notice IQ</span><span>Keeping campus in the loop <span class="footer-heart">♥</span></span><a class="admin-portal-link" href="admin.html">Admin portal</a></footer>
         </div>
       </section>
     </div>

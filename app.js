@@ -13,6 +13,8 @@ const departments = [
   "General",
 ];
 const departmentTones = ["purple", "green", "orange", "blue", "pink"];
+const adminPortal = document.body.dataset.portal === "admin";
+const ADMIN_PORTAL_HANDOFF_KEY = "notice-iq-admin-portal-handoff";
 
 const authView = $("#auth-view");
 const appView = $("#app-view");
@@ -25,6 +27,9 @@ const noticeGrid = $("#notice-grid");
 const loadingState = $("#loading-state");
 const emptyState = $("#empty-state");
 const toast = $("#toast");
+const configIsReady = Object.values(firebaseConfig).every(
+  (value) => value && !value.startsWith("YOUR_"),
+);
 let auth;
 let db;
 let storage;
@@ -38,11 +43,13 @@ let toastTimer;
 let registrationInProgress = false;
 let profileLoadUid = null;
 let initializeApp;
+let browserSessionPersistence;
 let createUserWithEmailAndPassword;
 let deleteUser;
 let getAuth;
 let onAuthStateChanged;
 let signInWithEmailAndPassword;
+let setPersistence;
 let signOut;
 let updateProfile;
 let addDoc;
@@ -50,7 +57,8 @@ let collection;
 let deleteDoc;
 let doc;
 let getDoc;
-let getFirestore;
+let setDoc;
+let initializeFirestore;
 let onSnapshot;
 let serverTimestamp;
 let updateDoc;
@@ -59,14 +67,6 @@ let getDownloadURL;
 let getStorage;
 let ref;
 let uploadBytes;
-const DEMO_STORAGE_KEY = "notice-iq-demo-state";
-const demoMode = !Object.values(firebaseConfig).every(
-  (value) => value && !value.startsWith("YOUR_"),
-);
-
-const configIsReady = Object.values(firebaseConfig).every(
-  (value) => value && !value.startsWith("YOUR_"),
-);
 
 $("#copyright-year").textContent = new Date().getFullYear();
 $("#today-date").textContent = new Intl.DateTimeFormat("en", {
@@ -79,8 +79,6 @@ if (configIsReady) {
   initializeFirebase();
 } else {
   configNotice.classList.remove("hidden");
-  currentUser = getDemoSession();
-  if (currentUser) openDemoSession(currentUser);
 }
 
 async function initializeFirebase() {
@@ -92,32 +90,29 @@ async function initializeFirebase() {
       import("https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js"),
     ]);
     initializeApp = appModule.initializeApp;
-    ({ createUserWithEmailAndPassword, deleteUser, getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, updateProfile } = authModule);
-    ({ addDoc, collection, deleteDoc, doc, getDoc, getFirestore, onSnapshot, serverTimestamp, updateDoc } = firestoreModule);
+    ({ browserSessionPersistence, createUserWithEmailAndPassword, deleteUser, getAuth, onAuthStateChanged, setPersistence, signInWithEmailAndPassword, signOut, updateProfile } = authModule);
+    ({ addDoc, collection, deleteDoc, doc, getDoc, initializeFirestore, onSnapshot, serverTimestamp, setDoc, updateDoc } = firestoreModule);
     ({ deleteObject, getDownloadURL, getStorage, ref, uploadBytes } = storageModule);
     const firebaseApp = initializeApp(firebaseConfig);
     auth = getAuth(firebaseApp);
-    db = getFirestore(firebaseApp);
+    const portalHandoffUid = sessionStorage.getItem(ADMIN_PORTAL_HANDOFF_KEY);
+    sessionStorage.removeItem(ADMIN_PORTAL_HANDOFF_KEY);
+    await auth.authStateReady();
+    const isAdminPortalHandoff = adminPortal && portalHandoffUid === auth.currentUser?.uid;
+    if (auth.currentUser && !isAdminPortalHandoff) {
+      await signOut(auth);
+    }
+    await setPersistence(auth, browserSessionPersistence);
+    db = initializeFirestore(firebaseApp, { experimentalAutoDetectLongPolling: true });
     storage = getStorage(firebaseApp);
     onAuthStateChanged(auth, handleAuthChange);
   } catch (error) {
     configNotice.classList.remove("hidden");
-    configNotice.innerHTML = "<strong>Firebase unavailable</strong><p>Check your internet connection or verify the Firebase configuration.</p>";
-    authError.textContent = "Could not connect to Firebase.";
+    configNotice.innerHTML = "<strong>Firebase unavailable</strong><p>Check your internet connection and Firebase configuration, then reload the page.</p>";
   }
 }
 
-document.querySelectorAll("[data-demo-role]").forEach((button) => {
-  button.addEventListener("click", () => {
-    const role = button.dataset.demoRole;
-    const profile = role === "admin"
-      ? { uid: "demo-admin", name: "College Administrator", email: "admin@noticeiq.demo", role: "admin" }
-      : { uid: "demo-student", name: "Demo Student", email: "student@noticeiq.demo", role: "student" };
-    openDemoSession(profile);
-  });
-});
-
-$("#auth-switch").addEventListener("click", () => {
+$("#auth-switch")?.addEventListener("click", () => {
   const registering = authForm.dataset.mode !== "register";
   authForm.dataset.mode = registering ? "register" : "login";
   $("#name-field").classList.toggle("hidden", !registering);
@@ -141,19 +136,8 @@ authForm.addEventListener("submit", async (event) => {
   setButtonBusy($("#auth-submit"), true, registering ? "Creating account..." : "Signing in...");
 
   try {
-    if (demoMode) {
-      if (registering) {
-        const name = $("#auth-name").value.trim();
-        if (!name) throw new Error("Please enter your name.");
-      }
-      if (password.length < 6) throw new Error("Choose a password with at least 6 characters.");
-      openDemoSession({
-        uid: `demo-${email.replace(/[^a-z0-9]/gi, "-").toLowerCase()}`,
-        name: registering ? $("#auth-name").value.trim() : "Demo Student",
-        email,
-        role: "student",
-      });
-      return;
+    if (!configIsReady || !auth || !db) {
+      throw new Error("Sign-in is unavailable until Firebase is configured. Update firebase-config.js and reload.");
     }
     if (registering) {
       const name = $("#auth-name").value.trim();
@@ -164,7 +148,6 @@ authForm.addEventListener("submit", async (event) => {
         credential = await createUserWithEmailAndPassword(auth, email, password);
         await updateProfile(credential.user, { displayName: name });
         const userDoc = doc(db, "users", credential.user.uid);
-        const { setDoc } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
         await setDoc(userDoc, { name, email, role: "student" });
       } catch (error) {
         if (credential?.user) await deleteUser(credential.user).catch(() => {});
@@ -174,7 +157,8 @@ authForm.addEventListener("submit", async (event) => {
       }
       await handleAuthChange(credential.user);
     } else {
-      await signInWithEmailAndPassword(auth, email, password);
+      const credential = await signInWithEmailAndPassword(auth, email, password);
+      await handleAuthChange(credential.user);
     }
   } catch (error) {
     authError.textContent = readableAuthError(error);
@@ -184,8 +168,7 @@ authForm.addEventListener("submit", async (event) => {
 });
 
 $("#sign-out").addEventListener("click", () => {
-  if (demoMode) closeDemoSession();
-  else signOut(auth).catch((error) => showToast(error.message, true));
+  signOut(auth).catch((error) => showToast(error.message, true));
 });
 $("#search-input").addEventListener("input", renderNotices);
 $("#department-filter").addEventListener("change", renderNotices);
@@ -216,11 +199,6 @@ noticeGrid.addEventListener("click", async (event) => {
     if (!window.confirm(`Delete "${notice.title}"? This cannot be undone.`)) return;
     button.disabled = true;
     try {
-      if (demoMode) {
-        deleteDemoNotice(notice.id);
-        showToast("Notice deleted.");
-        return;
-      }
       await deleteDoc(doc(db, "notices", notice.id));
       if (notice.storagePath) {
         try {
@@ -250,7 +228,7 @@ document.addEventListener("keydown", (event) => {
 async function handleAuthChange(user) {
   if (registrationInProgress) return;
   if (user && profileLoadUid === user.uid) return;
-  if (user && currentUser?.uid === user.uid && !authView.classList.contains("hidden")) return;
+  if (user && currentUser?.uid === user.uid && !appView.classList.contains("hidden")) return;
   profileLoadUid = user?.uid || null;
   if (unsubscribeNotices) {
     unsubscribeNotices();
@@ -266,13 +244,34 @@ async function handleAuthChange(user) {
 
   try {
     const profileSnapshot = await getDoc(doc(db, "users", user.uid));
+    let profile;
     if (!profileSnapshot.exists()) {
+      const name = user.displayName?.trim();
+      if (!name || !user.email) {
+        await signOut(auth);
+        authError.textContent = "Your account profile is missing. Contact your administrator.";
+        return;
+      }
+      profile = { name, email: user.email, role: "student" };
+      await setDoc(doc(db, "users", user.uid), profile);
+    } else {
+      profile = profileSnapshot.data();
+    }
+    if (profile.role !== "student" && profile.role !== "admin") {
       await signOut(auth);
-      authError.textContent = "Your account profile is missing. Please register again or contact your administrator.";
+      authError.textContent = "Your account has an invalid role. Contact your administrator.";
       return;
     }
-    const profile = profileSnapshot.data();
     isAdmin = profile.role === "admin";
+    if (adminPortal && !isAdmin) {
+      authError.textContent = "This account does not have administrator access. Return to the student portal.";
+      return;
+    }
+    if (!adminPortal && isAdmin) {
+      sessionStorage.setItem(ADMIN_PORTAL_HANDOFF_KEY, user.uid);
+      window.location.replace("admin.html");
+      return;
+    }
     $("#user-name").textContent = profile.name || user.displayName || user.email;
     $("#user-role").textContent = isAdmin ? "Administrator" : "Student";
     $("#user-avatar").textContent = (profile.name || user.email || "U").trim().charAt(0).toUpperCase();
@@ -286,121 +285,6 @@ async function handleAuthChange(user) {
   } finally {
     if (profileLoadUid === user.uid) profileLoadUid = null;
   }
-}
-
-function openDemoSession(profile) {
-  currentUser = profile;
-  isAdmin = profile.role === "admin";
-  localStorage.setItem("notice-iq-demo-session", JSON.stringify(profile));
-  $("#user-name").textContent = profile.name;
-  $("#user-role").textContent = isAdmin ? "Administrator" : "Student";
-  $("#user-avatar").textContent = profile.name.trim().charAt(0).toUpperCase();
-  $("#create-notice").classList.toggle("hidden", !isAdmin);
-  authView.classList.add("hidden");
-  appView.classList.remove("hidden");
-  notices = getDemoState().notices;
-  updateDepartmentOptions();
-  updateSummary();
-  loadingState.classList.add("hidden");
-  renderNotices();
-  showToast(isAdmin ? "Demo administrator workspace ready." : "Student demo workspace ready.");
-}
-
-function closeDemoSession() {
-  localStorage.removeItem("notice-iq-demo-session");
-  currentUser = null;
-  isAdmin = false;
-  appView.classList.add("hidden");
-  authView.classList.remove("hidden");
-  authError.textContent = "";
-}
-
-function getDemoSession() {
-  try {
-    return JSON.parse(localStorage.getItem("notice-iq-demo-session"));
-  } catch {
-    return null;
-  }
-}
-
-function getDemoState() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(DEMO_STORAGE_KEY));
-    if (saved?.notices) return saved;
-  } catch {
-    // A corrupted demo cache should fall back to fresh seed data.
-  }
-  return { notices: seedDemoNotices() };
-}
-
-function saveDemoState() {
-  localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify({ notices }));
-}
-
-function seedDemoNotices() {
-  const now = Date.now();
-  return [
-    {
-      id: "demo-1",
-      title: "Mid-semester examination timetable",
-      description: "The mid-semester examination schedule is now available. Students should check their assigned rooms and report 15 minutes before the examination begins.",
-      department: "General",
-      important: true,
-      expiryDate: "2027-05-30",
-      fileName: "Mid-Semester-Timetable.pdf",
-      fileUrl: "",
-      storagePath: "",
-      createdAt: now - 2 * 60 * 60 * 1000,
-      createdBy: "demo-admin",
-    },
-    {
-      id: "demo-2",
-      title: "Campus placement drive: Infosys",
-      description: "Final-year students eligible for the Infosys campus drive must complete their registration and upload their latest resume before Friday.",
-      department: "Computer Science",
-      important: true,
-      expiryDate: "2027-04-20",
-      fileName: "",
-      fileUrl: "",
-      storagePath: "",
-      createdAt: now - 26 * 60 * 60 * 1000,
-      createdBy: "demo-admin",
-    },
-    {
-      id: "demo-3",
-      title: "Robotics workshop registration opens",
-      description: "The two-day robotics and embedded systems workshop is open to 40 participants. Registration is available at the Department office.",
-      department: "Electrical Engineering",
-      important: false,
-      expiryDate: "",
-      fileName: "",
-      fileUrl: "",
-      storagePath: "",
-      createdAt: now - 3 * 24 * 60 * 60 * 1000,
-      createdBy: "demo-admin",
-    },
-    {
-      id: "demo-4",
-      title: "Library timing revised",
-      description: "The central library will remain open from 8:00 AM to 8:00 PM on weekdays. Weekend timings remain unchanged.",
-      department: "Library",
-      important: false,
-      expiryDate: "",
-      fileName: "",
-      fileUrl: "",
-      storagePath: "",
-      createdAt: now - 6 * 24 * 60 * 60 * 1000,
-      createdBy: "demo-admin",
-    },
-  ];
-}
-
-function deleteDemoNotice(id) {
-  notices = notices.filter((notice) => notice.id !== id);
-  saveDemoState();
-  updateDepartmentOptions();
-  updateSummary();
-  renderNotices();
 }
 
 function listenForNotices() {
@@ -576,19 +460,6 @@ async function saveNotice(event) {
     const department = $("#notice-department").value;
     const expiryDate = $("#notice-expiry").value;
     const important = $("#notice-important").checked;
-    if (demoMode) {
-      let fileName = editingNotice?.fileName || "";
-      let fileUrl = editingNotice?.fileUrl || "";
-      if (file) {
-        fileName = file.name;
-        fileUrl = await readFileAsDataUrl(file);
-      }
-      await persistNotice({ title, description, department, expiryDate, important, fileName, fileUrl, storagePath: "" });
-      noticePersisted = true;
-      closeNoticeDialog();
-      showToast(wasEditing ? "Notice updated." : "Notice published.");
-      return;
-    }
     if (file) {
       uploadedPath = `notices/${currentUser.uid}/${crypto.randomUUID()}.pdf`;
       const fileRef = ref(storage, uploadedPath);
@@ -629,29 +500,6 @@ async function saveNotice(event) {
 }
 
 async function persistNotice(fields) {
-  if (demoMode) {
-    const now = Date.now();
-    if (editingNotice) {
-      notices = notices.map((notice) => notice.id === editingNotice.id
-        ? { ...notice, ...fields, important: fields.important, expiryDate: fields.expiryDate || "", updatedAt: now }
-        : notice);
-    } else {
-      notices = [{
-        id: `demo-${crypto.randomUUID()}`,
-        ...fields,
-        important: fields.important,
-        expiryDate: fields.expiryDate || "",
-        createdAt: now,
-        updatedAt: now,
-        createdBy: currentUser.uid,
-      }, ...notices];
-    }
-    saveDemoState();
-    updateDepartmentOptions();
-    updateSummary();
-    renderNotices();
-    return;
-  }
   const payload = {
     ...fields,
     important: fields.important,
@@ -679,15 +527,6 @@ function clearFilters() {
 
 function isNotExpired(notice) {
   return !notice.expiryDate || notice.expiryDate >= new Date().toISOString().slice(0, 10);
-}
-
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(reader.error || new Error("Could not read the selected PDF."));
-    reader.readAsDataURL(file);
-  });
 }
 
 function timestampMillis(timestamp) {

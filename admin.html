@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#222940" />
+    <meta name="description" content="Secure Notice IQ administrator workspace." />
+    <title>Notice IQ — Admin portal</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236a5be7'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-family='Arial' font-size='36' font-weight='700' fill='white'%3EN%3C/text%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body data-portal="admin">
+    <main id="auth-view" class="auth-view">
+      <section class="auth-aside">
+        <a class="brand brand-light" href="index.html" aria-label="Notice IQ student portal">
+          <span class="brand-mark">N</span><span>notice<span class="brand-iq">IQ</span></span>
+        </a>
+        <div class="auth-message">
+          <span class="eyebrow">NOTICE IQ ADMINISTRATION</span>
+          <h1>Your campus,<br />well <em>informed.</em></h1>
+          <p>Manage campus notices, important updates, and PDF attachments from one secure workspace.</p>
+        </div>
+        <div class="aside-note"><span class="pulse-dot"></span> Authorized administrators only.</div>
+        <div class="decor decor-one"></div><div class="decor decor-two"></div>
+      </section>
+      <section class="auth-panel">
+        <div class="auth-card">
+          <span class="eyebrow auth-eyebrow">ADMIN PORTAL</span>
+          <h2 id="auth-title">Administrator sign in</h2>
+          <p id="auth-subtitle" class="muted">Use your authorized Notice IQ account.</p>
+          <form id="auth-form" data-mode="login">
+            <label class="form-field">College email
+              <input id="auth-email" name="email" type="email" autocomplete="username" placeholder="you@college.edu" required />
+            </label>
+            <label class="form-field">Password
+              <input id="auth-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" minlength="6" required />
+            </label>
+            <button id="auth-submit" class="button button-primary button-wide" type="submit">Sign in <span aria-hidden="true">→</span></button>
+          </form>
+          <p class="auth-switch"><a class="text-button" href="index.html">Back to student sign in</a></p>
+          <p id="auth-error" class="form-error" role="alert"></p>
+          <div id="config-notice" class="config-notice hidden">
+            <strong>Firebase setup required</strong>
+            <p>Add your Firebase web app configuration in <code>firebase-config.js</code> to enable account sign-in.</p>
+          </div>
+        </div>
+        <footer class="auth-footer"><span>Secure administrator workspace.</span><a class="admin-portal-link" href="index.html">Student portal</a></footer>
+      </section>
+    </main>
+
+    <div id="app-view" class="app-view hidden">
+      <aside class="sidebar">
+        <a class="brand" href="index.html" aria-label="Notice IQ student portal"><span class="brand-mark">N</span><span>notice<span class="brand-iq">IQ</span></span></a>
+        <div class="workspace-label">ADMIN WORKSPACE</div>
+        <nav class="side-nav" aria-label="Notice filters">
+          <button class="nav-link active" data-filter="all"><span class="nav-icon">▦</span>All notices <span id="all-count" class="nav-count">0</span></button>
+          <button class="nav-link" data-filter="important"><span class="nav-icon star-icon">★</span>Important</button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="help-card"><span class="help-spark">✳</span><strong>Admin tools</strong><p>Create, update, and remove campus notices for your community.</p></div>
+          <div class="user-menu">
+            <div id="user-avatar" class="avatar">A</div>
+            <div class="user-meta"><strong id="user-name">Administrator</strong><span id="user-role">Administrator</span></div>
+            <button id="sign-out" class="icon-button sign-out" type="button" aria-label="Sign out" title="Sign out">↗</button>
+          </div>
+        </div>
+      </aside>
+
+      <section class="main-content">
+        <header class="topbar">
+          <div class="breadcrumb"><span>Administration</span><span class="crumb-slash">/</span><strong>Notices</strong></div>
+          <div class="topbar-right"><span class="live-indicator"><span class="pulse-dot"></span> Live updates</span><span id="today-date" class="today-date"></span></div>
+        </header>
+        <div class="page-content">
+          <section class="welcome-row">
+            <div><span class="eyebrow">ADMINISTRATION</span><h1>Notice dashboard<span class="heading-period">.</span></h1><p class="muted">Create and manage the updates students see on campus.</p></div>
+            <button id="create-notice" class="button button-primary hidden" type="button"><span class="plus">+</span> Create notice</button>
+          </section>
+          <section class="summary-row" aria-label="Notice summary">
+            <div class="summary-card"><span class="summary-icon icon-lilac">▤</span><div><span class="summary-label">PUBLISHED NOTICES</span><strong id="summary-total">0</strong></div><span class="summary-decoration">↗</span></div>
+            <div class="summary-card"><span class="summary-icon icon-amber">★</span><div><span class="summary-label">IMPORTANT UPDATES</span><strong id="summary-important">0</strong></div><span class="summary-decoration">✳</span></div>
+            <div class="summary-card"><span class="summary-icon icon-mint">◷</span><div><span class="summary-label">POSTED THIS WEEK</span><strong id="summary-week">0</strong></div><span class="summary-decoration">↗</span></div>
+          </section>
+          <section class="notice-section">
+            <div class="section-heading"><div><h2>Manage notices</h2><p class="muted">Changes publish to the student notice board.</p></div><span id="results-label" class="results-label"></span></div>
+            <div class="toolbar">
+              <label class="search-box"><span aria-hidden="true">⌕</span><input id="search-input" type="search" placeholder="Search notices..." aria-label="Search notices" /><kbd>⌘ K</kbd></label>
+              <label class="select-wrap"><span class="sr-only">Filter by department</span><select id="department-filter"><option value="all">All departments</option></select><span class="select-arrow">⌄</span></label>
+              <button id="clear-filters" class="text-button clear-filters hidden" type="button">Clear filters</button>
+            </div>
+            <div id="notice-grid" class="notice-grid" aria-live="polite"></div>
+            <div id="empty-state" class="empty-state hidden"><span class="empty-icon">⌕</span><h3>No notices found</h3><p>Try changing your search or filters.</p><button id="empty-clear" class="text-button" type="button">Clear all filters</button></div>
+            <div id="loading-state" class="loading-state"><span class="loader"></span> Loading notices...</div>
+          </section>
+          <footer class="page-footer"><span>© <span id="copyright-year"></span> Notice IQ Admin</span><span>Only authorized administrators can make changes.</span><a class="admin-portal-link" href="index.html">Student portal</a></footer>
+        </div>
+      </section>
+    </div>
+
+    <dialog id="notice-dialog" class="notice-dialog">
+      <form id="notice-form" class="dialog-card">
+        <div class="dialog-heading"><div><span class="eyebrow">CAMPUS BULLETIN</span><h2 id="dialog-title">Create a notice</h2></div><button id="dialog-close" class="icon-button close-button" type="button" aria-label="Close">×</button></div>
+        <label class="form-field">Notice title<input id="notice-title" name="title" maxlength="120" placeholder="e.g. Mid-semester examination schedule" required /></label>
+        <label class="form-field">Description<textarea id="notice-description" name="description" rows="4" maxlength="3000" placeholder="Share the details students need to know..." required></textarea></label>
+        <div class="form-row">
+          <label class="form-field">Department<select id="notice-department" name="department" required><option value="" disabled selected>Select a department</option><option>Computer Science</option><option>Electrical Engineering</option><option>Mechanical Engineering</option><option>Civil Engineering</option><option>Business &amp; Management</option><option>Arts &amp; Sciences</option><option>Library</option><option>General</option></select></label>
+          <label class="form-field">Expires on <span class="optional">(optional)</span><input id="notice-expiry" name="expiryDate" type="date" /></label>
+        </div>
+        <label class="file-upload" for="notice-file"><span class="upload-icon">↑</span><span><strong id="file-label">Attach a PDF</strong><small>PDF only · Up to 10 MB · Optional</small></span><input id="notice-file" name="file" type="file" accept="application/pdf,.pdf" /></label>
+        <label class="checkbox-field"><input id="notice-important" type="checkbox" /><span class="checkmark"></span><span><strong>Mark as important</strong><small>Give this notice extra visibility</small></span></label>
+        <p id="dialog-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions"><button id="dialog-cancel" class="button button-quiet" type="button">Cancel</button><button id="notice-save" class="button button-primary" type="submit">Publish notice <span aria-hidden="true">→</span></button></div>
+      </form>
+    </dialog>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
